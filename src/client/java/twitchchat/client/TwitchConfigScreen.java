@@ -16,7 +16,7 @@ public class TwitchConfigScreen extends Screen {
     private EditBox tokenField;
 
     public TwitchConfigScreen(TwitchConfig config, Runnable onSave) {
-        super(Component.literal("Настройки Twitch Chat Bridge"));
+        super(Component.literal("Настройки Twitch Chat Connector"));
         this.config = config;
         this.onSave = onSave;
     }

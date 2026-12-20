@@ -31,6 +31,7 @@ public class TwitchIrcClient {
     private boolean anonymousMode = true;
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
     private final List<String> chatHistory = Collections.synchronizedList(new ArrayList<>());
+    private final Map<String, String> messageAuthors = Collections.synchronizedMap(new HashMap<>());
 
     public List<String> getChatHistory() {
         synchronized (chatHistory) {
@@ -54,6 +55,7 @@ public class TwitchIrcClient {
         }
 
         chatHistory.clear();
+        messageAuthors.clear();
         this.anonymousMode = config.isAnonymous();
         String targetChannel = (config.channel == null || config.channel.trim().isEmpty())
                 ? "panelmoon"
@@ -138,7 +140,7 @@ public class TwitchIrcClient {
         }
         String targetChannel = config.channel.trim().toLowerCase();
         webSocket.sendText("PRIVMSG #" + targetChannel + " :" + text, true);
-        displayMessage(config.username, text, null, null, false);
+        displayMessage(config.username, text, null, null, false, null);
     }
 
     public void sendReply(String parentMessageId, String text) {
@@ -153,7 +155,8 @@ public class TwitchIrcClient {
         String targetChannel = config.channel.trim().toLowerCase();
         String raw = "@reply-parent-msg-id=" + parentMessageId + " PRIVMSG #" + targetChannel + " :" + text;
         webSocket.sendText(raw, true);
-        displayMessage(config.username, text, null, null, false);
+        String replyTo = messageAuthors.get(parentMessageId);
+        displayMessage(config.username, text, null, null, false, replyTo);
     }
 
     private void handleLine(WebSocket ws, String line) {
@@ -190,13 +193,26 @@ public class TwitchIrcClient {
         boolean isMod = "1".equals(tags.get("mod"))
                 || tags.getOrDefault("badges", "").contains("moderator/");
 
-        displayMessage(displayName, text, messageId, colorHex, isMod);
+        String replyTo = tags.getOrDefault("reply-parent-display-name", "");
+        if (replyTo.isEmpty()) {
+            replyTo = tags.getOrDefault("reply-parent-user-login", "");
+        }
+        if (!replyTo.isEmpty() && text.toLowerCase().startsWith("@" + replyTo.toLowerCase() + " ")) {
+            text = text.substring(replyTo.length() + 2);
+        }
+
+        if (messageId != null && !messageId.isEmpty()) {
+            messageAuthors.put(messageId, displayName);
+        }
+
+        displayMessage(displayName, text, messageId, colorHex, isMod, replyTo);
     }
 
-    private void displayMessage(String author, String text, String messageId, String colorHex, boolean isMod) {
+    private void displayMessage(String author, String text, String messageId, String colorHex, boolean isMod, String replyTo) {
         String time = LocalTime.now().format(TIME_FMT);
         String modPrefixLog = isMod ? "[M] " : "";
-        chatHistory.add("[" + time + "] " + modPrefixLog + author + ": " + text);
+        String replySuffix = (replyTo != null && !replyTo.isEmpty()) ? " → " + replyTo : "";
+        chatHistory.add("[" + time + "] " + modPrefixLog + author + replySuffix + ": " + text);
 
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
@@ -238,7 +254,11 @@ public class TwitchIrcClient {
                 }
             }
 
-            line.append(Component.literal(author + ": ").setStyle(authorStyle))
+            line.append(Component.literal(author).setStyle(authorStyle));
+            if (replyTo != null && !replyTo.isEmpty()) {
+                line.append(Component.literal(" → " + replyTo).withStyle(ChatFormatting.GRAY));
+            }
+            line.append(Component.literal(": ").setStyle(authorStyle))
                     .append(Component.literal(text).withStyle(ChatFormatting.WHITE));
 
             mc.player.sendSystemMessage(line);

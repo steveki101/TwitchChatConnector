@@ -2,6 +2,7 @@ package twitchchat.client;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -19,15 +20,22 @@ public class TwitchChatLogScreen extends Screen {
     private static final int LINE_HEIGHT = 12;
     private static final DateTimeFormatter FILE_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 
-    private final List<String> lines;
+    private final List<String> allLines;
+    private List<String> filteredLines;
+    private String searchQuery = "";
     private int scrollOffset = 0;
     private int visibleLines = 1;
+    private boolean initialized = false;
+
     private final List<StringWidget> lineWidgets = new ArrayList<>();
+    private StringWidget titleWidget;
     private StringWidget statusWidget;
+    private EditBox searchBox;
 
     public TwitchChatLogScreen(List<String> history) {
         super(Component.literal("Лог чата Twitch (" + history.size() + " сообщ.)"));
-        this.lines = new ArrayList<>(history);
+        this.allLines = new ArrayList<>(history);
+        this.filteredLines = new ArrayList<>(history);
     }
 
     @Override
@@ -36,19 +44,30 @@ public class TwitchChatLogScreen extends Screen {
         int bottomY = this.height - 34;
         this.visibleLines = Math.max(1, (bottomY - topY) / LINE_HEIGHT);
 
-        // При открытии прокручиваем в самый низ к свежим сообщениям
-        int maxScroll = Math.max(0, lines.size() - visibleLines);
-        if (scrollOffset > maxScroll) {
+        applyFilter();
+
+        // При первом открытии прокручиваем в самый низ к свежим сообщениям
+        int maxScroll = Math.max(0, filteredLines.size() - visibleLines);
+        if (!initialized) {
             scrollOffset = maxScroll;
-        } else if (scrollOffset == 0 && maxScroll > 0) {
+            initialized = true;
+        } else if (scrollOffset > maxScroll) {
             scrollOffset = maxScroll;
         }
 
-        // Заголовок
-        this.addRenderableOnly(new StringWidget(
-                12, 10, this.width - 24, 12,
-                this.title, this.font
-        ));
+        // Заголовок и статус экспорта в верхней строке
+        int headerHalfWidth = Math.max(80, (this.width - 24) / 2);
+        titleWidget = new StringWidget(
+                12, 10, headerHalfWidth, 12,
+                buildTitle(), this.font
+        );
+        this.addRenderableOnly(titleWidget);
+
+        statusWidget = new StringWidget(
+                12 + headerHalfWidth, 10, Math.max(80, this.width - 24 - headerHalfWidth), 12,
+                Component.empty(), this.font
+        );
+        this.addRenderableOnly(statusWidget);
 
         // Виджеты под строки чата
         lineWidgets.clear();
@@ -72,18 +91,53 @@ public class TwitchChatLogScreen extends Screen {
                 .bounds(126, btnY, 24, 20)
                 .build());
 
+        // Поле поиска между кнопкой ↓ (заканчивается на 150) и кнопкой Закрыть (начинается на width - 92)
+        int searchX = 158;
+        int searchWidth = Math.max(60, (this.width - 100) - searchX);
+        searchBox = new EditBox(this.font, searchX, btnY, searchWidth, 20, Component.literal("Поиск"));
+        searchBox.setHint(Component.literal("Поиск..."));
+        searchBox.setValue(searchQuery);
+        searchBox.setResponder(query -> {
+            this.searchQuery = query;
+            applyFilter();
+            this.scrollOffset = Math.max(0, filteredLines.size() - visibleLines);
+            if (titleWidget != null) {
+                titleWidget.setMessage(buildTitle());
+            }
+            refreshLines();
+        });
+        this.addRenderableWidget(searchBox);
+
         this.addRenderableWidget(Button.builder(Component.literal("Закрыть"), btn -> this.onClose())
                 .bounds(this.width - 92, btnY, 80, 20)
                 .build());
 
-        statusWidget = new StringWidget(160, btnY + 6, Math.max(50, this.width - 260), 10, Component.empty(), this.font);
-        this.addRenderableOnly(statusWidget);
-
         refreshLines();
     }
 
+    private void applyFilter() {
+        if (searchQuery == null || searchQuery.trim().isEmpty()) {
+            filteredLines = new ArrayList<>(allLines);
+            return;
+        }
+        String q = searchQuery.trim().toLowerCase();
+        filteredLines = new ArrayList<>();
+        for (String line : allLines) {
+            if (line.toLowerCase().contains(q)) {
+                filteredLines.add(line);
+            }
+        }
+    }
+
+    private Component buildTitle() {
+        if (searchQuery == null || searchQuery.trim().isEmpty()) {
+            return Component.literal("Лог чата Twitch (" + allLines.size() + " сообщ.)");
+        }
+        return Component.literal("Лог чата Twitch (" + filteredLines.size() + " / " + allLines.size() + " сообщ.)");
+    }
+
     private void scroll(int delta) {
-        int maxScroll = Math.max(0, lines.size() - visibleLines);
+        int maxScroll = Math.max(0, filteredLines.size() - visibleLines);
         scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset + delta));
         refreshLines();
     }
@@ -91,8 +145,8 @@ public class TwitchChatLogScreen extends Screen {
     private void refreshLines() {
         for (int i = 0; i < visibleLines; i++) {
             int idx = scrollOffset + i;
-            if (idx >= 0 && idx < lines.size()) {
-                lineWidgets.get(i).setMessage(Component.literal(lines.get(idx)));
+            if (idx >= 0 && idx < filteredLines.size()) {
+                lineWidgets.get(i).setMessage(Component.literal(filteredLines.get(idx)));
             } else {
                 lineWidgets.get(i).setMessage(Component.empty());
             }
@@ -113,8 +167,8 @@ public class TwitchChatLogScreen extends Screen {
             String fileName = "twitch_log_" + LocalDateTime.now().format(FILE_TIME_FMT) + ".txt";
             Path outFile = logDir.resolve(fileName);
 
-            Files.write(outFile, lines, StandardCharsets.UTF_8);
-            statusWidget.setMessage(Component.literal("Сохранено: twitch_logs/" + fileName));
+            Files.write(outFile, allLines, StandardCharsets.UTF_8);
+            statusWidget.setMessage(Component.literal("Сохранено: " + fileName));
             TwitchChatMod.printSystemMessage("Лог экспортирован: " + outFile.toAbsolutePath());
         } catch (IOException e) {
             e.printStackTrace();
