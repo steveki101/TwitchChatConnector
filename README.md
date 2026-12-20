@@ -44,7 +44,7 @@ The configuration file is generated automatically at `config/twitchchatbridge.js
 
 ### Config Fields
 
-* **`channel`** *(default: `"steveki101"`)*  
+* **`channel`**  
   The Twitch channel name (without `#` or a URL—e.g., `xQc`).
 * **`username`** *(optional)*  
   Your Twitch login name. Leave empty for anonymous mode (read-only).

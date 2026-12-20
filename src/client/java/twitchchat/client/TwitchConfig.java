@@ -12,7 +12,7 @@ public class TwitchConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("twitchchatconnector.json");
 
-    public String channel = "panelmoon";
+    public String channel = "";
     public String username = "";
     public String oauthToken = "";
     public String clientId = "";

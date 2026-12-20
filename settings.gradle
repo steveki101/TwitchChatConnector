@@ -10,4 +10,4 @@ pluginManagement {
 }
 
 // Should match your modid
-rootProject.name = 'twitchchatbridge'
+rootProject.name = 'TwitchChatConnector'

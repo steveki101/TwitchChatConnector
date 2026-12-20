@@ -58,7 +58,7 @@ public class TwitchIrcClient {
         messageAuthors.clear();
         this.anonymousMode = config.isAnonymous();
         String targetChannel = (config.channel == null || config.channel.trim().isEmpty())
-                ? "panelmoon"
+                ? "steveki101"
                 : config.channel.trim().toLowerCase();
 
         if (anonymousMode) {

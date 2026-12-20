@@ -43,7 +43,7 @@ public class TwitchConfigScreen extends Screen {
         ));
         channelField = new EditBox(this.font, leftX, startY, fieldWidth, fieldHeight, Component.literal("Канал"));
         channelField.setMaxLength(100);
-        channelField.setHint(Component.literal("например, panelmoon"));
+        channelField.setHint(Component.literal("например, steveki101"));
         channelField.setValue(config.channel != null ? config.channel : "");
         this.addRenderableWidget(channelField);
 
